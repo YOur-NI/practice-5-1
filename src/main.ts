@@ -6,15 +6,14 @@ import { filterByTitle, sortBooks } from './task5-utils';
 import { BookCatalog } from './task6-classes';
 import { Wishlist } from './task7-wishlist';
 import { fetchBooks, saveBook, deleteBook } from './api';
+import { AsyncState, BookSource, initApp } from './loading';
 
-type AsyncState<T> =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'success', data: T }
-  | { status: 'error', message: string };
 
+// ============================================================
+// СОСТОЯНИЕ
+// ============================================================
 let state: AsyncState<Book[]> = { status: 'loading' };
-let errorMessage = ''
+let errorMessage = '';
 
 // ============================================================
 // ИСХОДНОЕ СОСТОЯНИЕ
@@ -22,6 +21,18 @@ let errorMessage = ''
 let catalog = new BookCatalog('main', []);
 let wishlist = new Wishlist();
 
+// ============================================================
+// PUBLISH - обновляет состояние и перерисовывает экран
+// ============================================================
+function publish(next: AsyncState<Book[]>) {
+  state = next;
+  if (next.status === 'success') catalog = new BookCatalog('main', next.data);
+  render();
+}
+
+// ============================================================
+// ВРЕМЕННАЯ ОШИБКА (для обработчиков формы и удаления)
+// ============================================================
 function showTemporaryError(error: unknown): void {
   errorMessage = error instanceof Error ? error.message : 'Неизвестная ошибка';
   render();
@@ -31,11 +42,13 @@ function showTemporaryError(error: unknown): void {
   }, 3000);
 }
 
+// ============================================================
+// ОТРИСОВКА
+// ============================================================
 function render() {
   const bookList = document.querySelector('#bookList') as HTMLDivElement;
   const errorEl = document.querySelector('#errorMessage') as HTMLDivElement;
 
-  // Отображение временной ошибки формы
   if (errorMessage) {
     errorEl.textContent = errorMessage;
     errorEl.style.color = 'red';
@@ -55,7 +68,6 @@ function render() {
       break;
       
     case 'success':
-      // Вызываем существующую логику отрисовки, передавая актуальные данные
       updateView(); 
       break;
       
@@ -70,35 +82,10 @@ function render() {
         <button id="retryBtn" style="padding: 8px 16px; cursor: pointer; margin-top: 10px;">Повторить попытку</button>
       `;
       bookList.appendChild(errorDiv);
-      
-      // Задание 5: Кнопка «Повторить»
-      document.getElementById('retryBtn')?.addEventListener('click', () => {
-        initApp();
-      });
+      document.getElementById('retryBtn')?.addEventListener('click', reload);
       break;
   }
 }
-
-
-async function initApp() {
-  state = { status: 'loading' };
-  render();
-
-  try {
-    const books = await fetchBooks();
-    catalog = new BookCatalog('main', books);
-    state = { status: 'success', data: books };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Неизвестная ошибка';
-    state = { status: 'error', message };
-  }
-
-  render();
-}
-
-// Запуск при загрузке страницы
-initApp();
-
 
 // ============================================================
 // DOM-элементы
@@ -162,7 +149,7 @@ function createBookCard(book: Book): HTMLDivElement {
 }
 
 // ============================================================
-// ОТРИСОВКА
+// ОТРИСОВКА (вспомогательные функции)
 // ============================================================
 function renderBooks(books: Book[]) {
   bookList.innerHTML = '';
@@ -171,7 +158,6 @@ function renderBooks(books: Book[]) {
     bookList.textContent = 'Книги не найдены. Попробуйте изменить фильтры.';
     return;
   }
-
   books.forEach(book => {
     bookList.append(createBookCard(book));
   });
@@ -180,18 +166,15 @@ function renderBooks(books: Book[]) {
 function renderWishlist() {
   wishlistContainer.innerHTML = '';
   const favBooks = wishlist.getFavorites(catalog);
-
   if (favBooks.length === 0) {
     wishlistContainer.textContent = 'Пока ничего не добавлено';
     return;
   }
-
   favBooks.forEach(book => {
     wishlistContainer.append(createBookCard(book));
   });
 }
 
-// Единая функция обновления вида
 function updateView() {
   const filters: ((book: Book) => boolean)[] = [];
   if (authorInput.value.trim()) filters.push(filterByAuthor(authorInput.value.trim()));
@@ -225,13 +208,13 @@ form.addEventListener('submit', async (e) => {
   if (state.status !== 'success') return;
 
   try {
-    const savedBook = await saveBook(newBook); // сервер присвоил id
+    const savedBook = await saveBook(newBook);
     catalog.addBook(savedBook);
     state = { status: 'success', data: [...state.data, savedBook] };
     form.reset();
     render();
   } catch (error) {
-    showTemporaryError(error); // список не трогаем
+    showTemporaryError(error);
   }
 });
 
@@ -241,3 +224,36 @@ form.addEventListener('submit', async (e) => {
 filterBtn.addEventListener('click', updateView);
 searchInput.addEventListener('input', updateView);
 sortBySelect.addEventListener('change', updateView);
+
+// ============================================================
+// ИСТОЧНИКИ ДАННЫХ И ТОЧКА ЗАПУСКА
+// ============================================================
+const memorySource: BookSource = {
+  async load() {
+    return [{ id: 'local-1', title: 'Солярис', authors: ['Станислав Лем'] }];
+  },
+};
+
+const httpSource: BookSource = { load: fetchBooks };
+
+let attempts = 0;
+
+const retrySource: BookSource = {
+  async load() {
+    attempts += 1;
+
+    if (attempts === 1) {
+      throw new Error("Первая попытка не удалась");
+    }
+
+    return [{
+      id: "retry-1",
+      title: "Дюна",
+      authors: ["Фрэнк Герберт"]
+    }];
+  },
+};
+
+const source: BookSource = retrySource;
+const reload = () => initApp(source, publish);
+void reload();

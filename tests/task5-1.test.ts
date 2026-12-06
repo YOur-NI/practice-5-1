@@ -39,7 +39,7 @@ import type { Book } from "../src/task1-types";
 // Если поля вашей BookDTO/Book отличаются (например, нет rating) — адаптируйте.
 // ---------------------------------------------------------------------------
 
-const validDto: unknown = {
+const validDto = {
   id: "b-101",
   title: "Солярис",
   author: "Станислав Лем",
@@ -50,7 +50,7 @@ const validDto: unknown = {
 const validBook: Book = {
   id: "b-101",
   title: "Солярис",
-  author: "Станислав Лем",
+  authors: ["Станислав Лем"],
   year: 1961,
   rating: 5,
 };
@@ -69,7 +69,7 @@ describe("parseBookList — маппинг и валидация", () => {
     expect(result).toHaveLength(1);
     expect(result[0].id).toBe("b-101");
     expect(result[0].title).toBe("Солярис");
-    expect(result[0].author).toBe("Станислав Лем");
+    expect(result[0].authors).toEqual(["Станислав Лем"]);
   });
 
   it("бросает books[i].field для повреждённой записи", () => {
@@ -90,11 +90,7 @@ describe("parseBookList — маппинг и валидация", () => {
     // Задание:
     //   parseBookList([]) должен вернуть пустой массив Book[].
     //   Это НЕ ошибка — пустой каталог валиден.
-    //
-    // Подсказка:
-    //   expect(parseBookList([])).toEqual([]);
-    //
-    throw new Error("TODO: допишите assert");
+      expect(parseBookList([])).toEqual([]);
   });
 
   it("бросает 'books' если корень не массив", () => {
@@ -104,12 +100,8 @@ describe("parseBookList — маппинг и валидация", () => {
     //   Если корень ответа — не массив (например, объект или число),
     //   parseBookList должен выбросить Error с message "books".
     //   Это путь к корневому значению: поле целиком невалидно.
-    //
-    // Подсказка:
-    //   expect(() => parseBookList({})).toThrow("books");
-    //   expect(() => parseBookList(42)).toThrow("books");
-    //
-    throw new Error("TODO: допишите assert");
+      expect(() => parseBookList({})).toThrow("books");
+      expect(() => parseBookList(42)).toThrow("books");
   });
 });
 
@@ -142,16 +134,14 @@ describe("initApp — сценарий загрузки", () => {
     //   Источник возвращает массив из одной книги. Проверьте, что initApp
     //   публикует ровно два состояния: loading, затем success с этой книгой.
     //
-    // Подсказка:
-    //   const states: AsyncState<Book[]>[] = [];
-    //   const source: BookSource = { load: async () => [validBook] };
-    //   await initApp(source, s => states.push(s));
-    //   expect(states).toEqual([
-    //     { status: "loading" },
-    //     { status: "success", data: [validBook] },
-    //   ]);
-    //
-    throw new Error("TODO: допишите тело теста");
+      const states: AsyncState<Book[]>[] = [];
+      const source: BookSource = { load: async () => [validBook] };
+      await initApp(source, s => states.push(s));
+      expect(states).toEqual([
+        { status: "loading" },
+        { status: "success", data: [validBook] },
+      ]);
+    
   });
 
   it("публикует error с сообщением 4.1 при отказе источника", async () => {
@@ -163,18 +153,15 @@ describe("initApp — сценарий загрузки", () => {
     //   (сообщение берётся из правил практики 4.1, НЕ из error.message
     //   источника — пользователь видит стабильный текст).
     //
-    // Подсказка:
-    //   const states: AsyncState<Book[]>[] = [];
-    //   const source: BookSource = {
-    //     load: async () => { throw new Error("Источник недоступен"); },
-    //   };
-    //   await initApp(source, s => states.push(s));
-    //   expect(states).toEqual([
-    //     { status: "loading" },
-    //     { status: "error", message: "Сбой сети. Не удалось загрузить книги." },
-    //   ]);
-    //
-    throw new Error("TODO: допишите тело теста");
+      const states: AsyncState<Book[]>[] = [];
+      const source: BookSource = {
+        load: async () => { throw new Error("Источник недоступен"); },
+      };
+      await initApp(source, s => states.push(s));
+      expect(states).toEqual([
+        { status: "loading" },
+        { status: "error", message: "Сбой сети. Не удалось загрузить книги." },
+      ]);
   });
 
   it("повторный вызов после отказа завершается успехом (сценарий Retry)", async () => {
@@ -189,27 +176,24 @@ describe("initApp — сценарий загрузки", () => {
     //   вызываете его снова, как это делает обработчик кнопки Retry
     //   в main.ts. Состояния накапливаются в одном массиве states.
     //
-    // Подсказка:
-    //   const states: AsyncState<Book[]>[] = [];
-    //   let attempts = 0;
-    //   const source: BookSource = {
-    //     load: async () => {
-    //       attempts += 1;
-    //       if (attempts === 1) throw new Error("Источник недоступен");
-    //       return [];
-    //     },
-    //   };
-    //   // первая попытка
-    //   await initApp(source, s => states.push(s));
-    //   // «Retry» — второй вызов того же сценария
-    //   await initApp(source, s => states.push(s));
-    //   expect(states).toEqual([
-    //     { status: "loading" },
-    //     { status: "error", message: "Сбой сети. Не удалось загрузить книги." },
-    //     { status: "loading" },
-    //     { status: "success", data: [] },
-    //   ]);
-    //
-    throw new Error("TODO: допишите тело теста");
+      const states: AsyncState<Book[]>[] = [];
+      let attempts = 0;
+      const source: BookSource = {
+        load: async () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("Источник недоступен");
+          return [];
+        },
+      };
+      // первая попытка
+      await initApp(source, s => states.push(s));
+      // «Retry» — второй вызов того же сценария
+      await initApp(source, s => states.push(s));
+      expect(states).toEqual([
+        { status: "loading" },
+        { status: "error", message: "Сбой сети. Не удалось загрузить книги." },
+        { status: "loading" },
+        { status: "success", data: [] },
+      ]);
   });
 });

@@ -2,7 +2,7 @@ import { Book } from './task1-types';
 
 const API_URL = 'https://6b088d7958419b87a439b0f1.mockapi.io/api/books';
 
-// Шаг 4: DTO — «транспортный» формат: что реально отдаёт сервер
+// DTO — «транспортный» формат: что реально отдаёт сервер
 interface BookDTO {
   id: string;
   title: string;
@@ -11,7 +11,7 @@ interface BookDTO {
   rating: number;
 }
 
-// Шаг 5: Маппинг: сервер -> приложение
+// Маппинг: сервер -> приложение
 function mapFromServer(dto: BookDTO): Book {
   return {
     id: dto.id,
@@ -33,7 +33,46 @@ function mapToServer(book: Book): BookDTO {
   };
 }
 
-// Шаг 6: Загрузка книг: настоящий GET-запрос к серверу
+export function parseBookList(raw: unknown): Book[] {
+  if (!Array.isArray(raw)) {
+    throw new Error('books');
+  }
+
+  return raw.map((item, index) => {
+    const path = `books[${index}]`;
+
+// Каждый элемент — объект
+    if (typeof item !== 'object' || item === null) {
+      throw new Error(`${path} — не объект`);
+    }
+
+    const obj = item as Record<string, unknown>;
+
+    // Строковые обязательные поля
+    if (typeof obj.id !== 'string') {
+      throw new Error(`${path}.id — ожидается строка`);
+    }
+    if (typeof obj.title !== 'string') {
+      throw new Error(`${path}.title — ожидается строка`);
+    }
+    if (typeof obj.author !== 'string') {
+      throw new Error(`${path}.author — ожидается строка`);
+    }
+
+    // Числовые поля
+    if (typeof obj.year !== 'number') {
+      throw new Error(`${path}.year — ожидается число`);
+    }
+    if (typeof obj.rating !== 'number') {
+      throw new Error(`${path}.rating — ожидается число`);
+    }
+
+
+    return mapFromServer(obj as unknown as BookDTO);
+  });
+}
+
+// Загрузка книг: настоящий GET-запрос к серверу
 export async function fetchBooks(): Promise<Book[]> {
   // 1. Отправляем запрос и получаем «конверт» Response
   const response = await fetch(API_URL);
@@ -43,15 +82,11 @@ export async function fetchBooks(): Promise<Book[]> {
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
-
-  // 3. Читаем тело ответа: json() асинхронный, нужен await
-  const dtos: BookDTO[] = await response.json();
-
-  // 4. Преобразуем каждый DTO во внутренний формат Book
-  return dtos.map(mapFromServer);
+  const raw: unknown = await response.json();
+  return parseBookList(raw);
 }
 
-// Шаг 7: Создание книги: POST-запрос одной записи
+// Создание книги: POST-запрос одной записи
 export async function saveBook(book: Book): Promise<Book> {
   const response = await fetch(API_URL, {
     method: 'POST',
@@ -66,7 +101,7 @@ export async function saveBook(book: Book): Promise<Book> {
   return mapFromServer(dto);
 }
 
-// Шаг 8: Удаление книги: DELETE-запрос по адресу записи
+// Удаление книги: DELETE-запрос по адресу записи
 export async function deleteBook(id: string): Promise<void> {
   const response = await fetch(`${API_URL}/${id}`, {
     method: 'DELETE',
